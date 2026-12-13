@@ -1,17 +1,76 @@
-# Larry V2 · A memory-driven desktop companion
+# Larry V2 · A Windows companion that follows up on its own
 
 English · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Larry is a Windows desktop companion who can pick up an unresolved question after a conversation ends and use what she finds to decide when to stop. I designed her decision loop around shared memory and the capabilities each plugin declares.
+Larry can return to a question after the chat ends, choose a tool from its description and decide when she has learned enough. I designed the decision loop and defined how to test its behavior. I used Codex for implementation and debugging.
+
+[Watch the 11-second desktop capture](media/01-move.mp4) · [Run locally](#run-the-example) · [Inspect the timing bug](#when-should-larry-think-again)
+
+**Try it offline** with `python wake_demo.py` or `python demo.py offline` after cloning. The public examples use Python 3.10+ and the standard library. The full Windows app and connected accounts stay private.
+
+![Three captioned clips showing a desktop move, a plan based on a remembered question, and a decision to share a find.](media/desktop-scenes.gif)
+
+## Three moments on the desktop
+
+The first scene captures a Windows test run with a preset movement. The next two replay recorded decisions with reenacted poses. The right side shows what the system could verify.
+
+| Clip | What to watch |
+| --- | --- |
+| [01 · Move](media/01-move.mp4) | 11 s · A user asks Larry to move. A preset selects the step. The pet and open chat panel move together, and the window reports the measured landing. |
+| [02 · Plan](media/02-plan.mp4) | 10 s · An archived model run. The memory raises a question about light. Larry sees two readers and makes a concrete plan to use one. |
+| [03 · Browse and share](media/03-share.mp4) | 12 s · A redacted activity replay. With an earlier preference for more sharing, Larry reads 48 subtitle excerpts. In the following review she chooses to share. QQ confirms acceptance. The recipient’s read status is unknown. |
+
+## Run the example
+
+```sh
+git clone https://github.com/tiantongwang-wtt/larry-v2.git
+cd larry-v2
+python wake_demo.py
+python -m unittest -v
+python demo.py offline
+python demo.py history
+```
+
+After cloning, all commands work without network access, an account or an API key. The clock demo prints English output. The light experiment keeps the Chinese originals, with translations below.
+
+| Command | Where the choices and results come from |
+| --- | --- |
+| `python wake_demo.py` | Compares two scheduling policies on the same fictional events. No waiting in real time. |
+| `python -m unittest -v` | Runs the public regression suite, including restart, reminders, permission changes and ambiguous receipts. |
+| `python demo.py offline` | A preset chooses the light reader on the first review. The local executor counts the bands, writes a receipt to an in-memory SQLite database and the second review reads it. [Preset](demo.py#L17) · [Offline entry point](demo.py#L49) |
+| `python demo.py history` | Reads the archived inputs, choices and receipts from JSON. It makes no new model or tool call. [Replay entry point](demo.py#L59) · [Original record](history.json) |
+
+## When should Larry think again?
+
+**December 2026 · Development build · Synthetic reproduction**
+
+Larry sent a message and planned to wait. Two seconds later the scheduler started another review. Her own confirmed message had changed the history, and the scheduler treated any change as a reason to think again. That could cost a model call even when nobody replied.
+
+I kept the message in memory. For the early wake check, the scheduler can set aside a line only when a receipt ties it to the previous review. A new reply, a reminder or a change in permissions can still trigger a review.
+
+| Virtual time | What changed | Any change triggers a review | Receipt-aware check |
+| --- | --- | --- | --- |
+| 2 s | Larry's own line was accepted | Review | Wait |
+| 599 s | Reload the same saved state | Review | Wait |
+| 600 s | The chosen deadline arrives | Review | Review with the line and its receipt |
+| 2 s, separate branch | The player quotes Larry word for word | Review | Review |
+
+Each row starts from the same checkpoint. The ten-minute interval belongs to the example. A review can lead to action or rest.
+
+[Run the clock experiment](wake_demo.py) · [Read the nine regression tests](test_wake_demo.py)
+
+This small simulation uses an append-only history, a virtual clock and a JSON round trip. The private development build also passed the timing check in isolation. The change has not been deployed. This checks when Larry gets a chance to decide. It cannot tell us how often she will want to talk.
+
+## Why Larry stopped
+
+**November 2026 · Archived model experiment**
 
 **Two tools, one call, then none.** In a recorded model experiment, Larry chose the light reader to investigate a paper rubbing. At the next review, the same two tools were available. The receipt already showed three separate bright bands, and she chose to rest. [Archived decisions](history.json)
 
-![Two recorded reviews side by side. The first selects the light reader; the second sees its receipt and selects no action.](media/two-reviews.png)
+![Two recorded reviews side by side. The first selects the light reader. The second sees its receipt and selects no action.](media/two-reviews.png)
 
 <details>
-<summary>Inspect the two recorded choices, the original Chinese and the sample calculation</summary>
-
-## Why Larry stopped
+<summary>Inspect the recorded decisions, translations and sample calculation</summary>
 
 On **4 November 2026**, a real model (`gpt-6.1-sol`) received this fictional memory. The experimenter installed one plugin, granted both operations and determined when the two reviews came due. No user message assigned Larry the task. [Archived experiment](history.json)
 
@@ -26,19 +85,9 @@ On **4 November 2026**, a real model (`gpt-6.1-sol`) received this fictional mem
 
 The executor read `0 2 2 0 5 5 0 3 3 0`. A band starts at the first positive value after a zero, or at the first sample if it is positive. Counting from one gives starts at **2, 5 and 8**. You can follow those ten values from the returned receipt into the second review’s input. The second review made **zero** tool calls. This record lets you inspect a single model choice and its follow-up. [Calculation](sample_plugin.py#L9) · [Returned receipt](history.json#L35) · [Receipt in the next review](history.json#L62)
 
+**Change one reading.** In a local copy, change the fourth sample value from `0` to `1`. Two adjacent bands merge. Run both commands again. The offline result and its next review now say **two bands**. The historical replay still says **three**. [Sample values](sample_plugin.py#L6)
+
 </details>
-
-## Three moments on the desktop
-
-Watch the character on the left and the evidence behind each action on the right. The first clip captures an isolated Windows run. In the other two, the decisions are historical and the character poses are reenacted for this guide.
-
-![Three captioned clips showing a desktop move, a plan based on a remembered question, and a decision to share a find.](media/desktop-scenes.gif)
-
-| Clip | What to watch |
-| --- | --- |
-| [01 · Move](media/01-move.mp4) | 11 s · A user asks Larry to move. A preset selects the step. The pet and open chat panel move together, and the window reports the measured landing. |
-| [02 · Plan](media/02-plan.mp4) | 10 s · An archived model run. The memory raises a question about light. Larry sees two readers and makes a concrete plan to use one. |
-| [03 · Browse and share](media/03-share.mp4) | 12 s · A redacted activity replay. With an earlier preference for more sharing, Larry reads 48 subtitle excerpts. In the following review she chooses to share. QQ confirms acceptance. The recipient’s read status is unknown. |
 
 ## The life cycle
 
@@ -55,27 +104,7 @@ The diagram follows one cycle from remembered experience to an executable choice
 | 3. A decision becomes an action or a rest. | The decision-maker receives that snapshot. For each selected step, the executor checks the catalog again and validates the arguments. An empty plan finishes the review with zero tool calls. [Review loop](review.py#L70) · [Execution](review.py#L55) |
 | 4. The result becomes evidence for the next review. | SQLite records which operation ran, its state and its returned text. A later snapshot reads that row back. In this example, an unknown outcome also prevents the same operation from being offered again. [Receipt write](review.py#L84) · [Next snapshot](review.py#L40) |
 
-**Adding a capability.** To experiment in a local copy, add an operation to the sample provider, give it a description and handler, and add its ID to the demo grants. It will appear in the printed catalog. The offline chooser will keep making its preset selection; the catalog and the chooser are separate pieces you can inspect. [Provider](sample_plugin.py#L41) · [Grants and preset](demo.py#L14)
-
-**What you can run here.** This public repository contains a self-contained Python example of the decision loop, two diagrams and the archived model run. The desktop application and its account-connected integrations are described below. The commands run the example locally with Python 3.10+ and its standard library. [Run the example](#run-the-example) · [Explore the architecture](#the-life-cycle) · [Compare the two reviews](#why-larry-stopped)
-
-## Run the example
-
-```sh
-git clone https://github.com/tiantongwang-wtt/larry-v2.git
-cd larry-v2
-python demo.py offline
-python demo.py history
-```
-
-After cloning, both commands work offline without an account, API key or additional packages. The terminal preserves the original Chinese text. The figures and translations above follow the same two reviews.
-
-| Command | Where the choices and results come from |
-| --- | --- |
-| `python demo.py offline` | A preset chooses the light reader on the first review. The local executor counts the bands, writes a receipt to an in-memory SQLite database and the second review reads it. [Preset](demo.py#L17) · [Offline entry point](demo.py#L49) |
-| `python demo.py history` | Reads the archived inputs, choices and receipts from JSON. It makes no new model or tool call. [Replay entry point](demo.py#L59) · [Original record](history.json) |
-
-**Try changing the evidence.** In a local copy, change the fourth sample value from `0` to `1`. Two adjacent bands merge. Run both commands again. The offline result and its next review now say **two bands**; the historical replay still says **three**. [Sample values](sample_plugin.py#L6)
+**Adding a capability.** To experiment in a local copy, add an operation to the sample provider, give it a description and handler, and add its ID to the demo grants. It will appear in the printed catalog. The offline chooser still follows its preset. You can inspect the choices available to it separately. [Provider](sample_plugin.py#L41) · [Grants and preset](demo.py#L14)
 
 ## Living with Larry
 
